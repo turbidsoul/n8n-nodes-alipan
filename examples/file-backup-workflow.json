@@ -1,0 +1,169 @@
+{
+  "name": "阿里云盘文件备份工作流",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "cron-trigger",
+      "name": "定时触发器",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "filePath": "/home/user/documents/important-files",
+        "options": {
+          "recursive": true
+        }
+      },
+      "id": "read-files",
+      "name": "读取本地文件",
+      "type": "n8n-nodes-base.readBinaryFiles",
+      "typeVersion": 1,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "alipanApi",
+        "resource": "upload",
+        "operation": "multipleFiles",
+        "parentFolderId": "backup-folder-id",
+        "fileList": "={{ $json.files }}",
+        "checkNameMode": "auto_rename",
+        "concurrency": 3,
+        "enableProgress": true
+      },
+      "id": "upload-to-alipan",
+      "name": "上传到阿里云盘",
+      "type": "n8n-nodes-alipan.alipan",
+      "typeVersion": 1,
+      "position": [
+        680,
+        300
+      ],
+      "credentials": {
+        "alipanApi": {
+          "id": "alipan-credentials-id",
+          "name": "阿里云盘认证"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "backup_time",
+              "value": "={{ new Date().toISOString() }}"
+            },
+            {
+              "name": "files_count",
+              "value": "={{ $json.success_count }}"
+            },
+            {
+              "name": "status",
+              "value": "={{ $json.failed_count > 0 ? 'partial_success' : 'success' }}"
+            }
+          ]
+        }
+      },
+      "id": "format-result",
+      "name": "格式化结果",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "subject": "阿里云盘备份完成通知",
+        "message": "备份时间: {{ $json.backup_time }}\n成功文件数: {{ $json.files_count }}\n备份状态: {{ $json.status }}",
+        "options": {}
+      },
+      "id": "send-notification",
+      "name": "发送通知",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        300
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "smtp-credentials-id",
+          "name": "SMTP配置"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "定时触发器": {
+      "main": [
+        [
+          {
+            "node": "读取本地文件",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "读取本地文件": {
+      "main": [
+        [
+          {
+            "node": "上传到阿里云盘",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "上传到阿里云盘": {
+      "main": [
+        [
+          {
+            "node": "格式化结果",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "格式化结果": {
+      "main": [
+        [
+          {
+            "node": "发送通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "1.0.0",
+  "meta": {
+    "description": "定时备份本地文件到阿里云盘，并发送完成通知",
+    "tags": ["backup", "alipan", "automation"]
+  }
+}

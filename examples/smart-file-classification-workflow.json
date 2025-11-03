@@ -1,0 +1,311 @@
+{
+  "name": "阿里云盘智能文件分类工作流",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "file-upload-webhook",
+        "options": {}
+      },
+      "id": "upload-webhook",
+      "name": "文件上传触发器",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "file-upload-webhook-id"
+    },
+    {
+      "parameters": {
+        "authentication": "alipanApi",
+        "resource": "file",
+        "operation": "get",
+        "fileId": "={{ $json.body.file_id }}"
+      },
+      "id": "get-file-info",
+      "name": "获取文件信息",
+      "type": "n8n-nodes-alipan.alipan",
+      "typeVersion": 1,
+      "position": [
+        460,
+        300
+      ],
+      "credentials": {
+        "alipanApi": {
+          "id": "alipan-credentials-id",
+          "name": "阿里云盘认证"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 智能文件分类逻辑\nconst file = $json;\nconst fileName = file.name.toLowerCase();\nconst fileSize = file.size;\nconst contentType = file.content_type || '';\n\n// 定义分类规则\nconst categories = {\n  images: {\n    folder_id: 'images-folder-id',\n    patterns: [/\\.(jpg|jpeg|png|gif|bmp|webp|svg)$/i],\n    content_types: ['image/']\n  },\n  videos: {\n    folder_id: 'videos-folder-id',\n    patterns: [/\\.(mp4|avi|mkv|mov|wmv|flv|webm)$/i],\n    content_types: ['video/']\n  },\n  documents: {\n    folder_id: 'documents-folder-id',\n    patterns: [/\\.(pdf|doc|docx|xls|xlsx|ppt|pptx|txt|rtf)$/i],\n    content_types: ['application/pdf', 'application/msword', 'text/']\n  },\n  audio: {\n    folder_id: 'audio-folder-id',\n    patterns: [/\\.(mp3|wav|flac|aac|ogg|wma)$/i],\n    content_types: ['audio/']\n  },\n  archives: {\n    folder_id: 'archives-folder-id',\n    patterns: [/\\.(zip|rar|7z|tar|gz|bz2)$/i],\n    content_types: ['application/zip', 'application/x-rar']\n  },\n  code: {\n    folder_id: 'code-folder-id',\n    patterns: [/\\.(js|ts|py|java|cpp|c|h|css|html|php|rb|go|rs)$/i],\n    content_types: ['text/javascript', 'text/html', 'text/css']\n  },\n  large_files: {\n    folder_id: 'large-files-folder-id',\n    size_threshold: 100 * 1024 * 1024 // 100MB\n  }\n};\n\n// 分类逻辑\nlet targetCategory = 'others';\nlet targetFolderId = 'others-folder-id';\n\n// 首先检查大文件\nif (fileSize > categories.large_files.size_threshold) {\n  targetCategory = 'large_files';\n  targetFolderId = categories.large_files.folder_id;\n} else {\n  // 按文件类型分类\n  for (const [category, config] of Object.entries(categories)) {\n    if (category === 'large_files') continue;\n    \n    // 检查文件扩展名\n    if (config.patterns) {\n      for (const pattern of config.patterns) {\n        if (pattern.test(fileName)) {\n          targetCategory = category;\n          targetFolderId = config.folder_id;\n          break;\n        }\n      }\n    }\n    \n    // 检查 MIME 类型\n    if (targetCategory === 'others' && config.content_types) {\n      for (const type of config.content_types) {\n        if (contentType.startsWith(type)) {\n          targetCategory = category;\n          targetFolderId = config.folder_id;\n          break;\n        }\n      }\n    }\n    \n    if (targetCategory !== 'others') break;\n  }\n}\n\nreturn [{\n  json: {\n    ...file,\n    classification: {\n      category: targetCategory,\n      target_folder_id: targetFolderId,\n      reason: targetCategory === 'large_files' ? 'file_size' : 'file_type'\n    }\n  }\n}];"
+      },
+      "id": "classify-file",
+      "name": "智能文件分类",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "alipanApi",
+        "resource": "file",
+        "operation": "move",
+        "fileId": "={{ $json.file_id }}",
+        "targetParentFolderId": "={{ $json.classification.target_folder_id }}",
+        "checkNameMode": "auto_rename"
+      },
+      "id": "move-file",
+      "name": "移动文件到分类目录",
+      "type": "n8n-nodes-alipan.alipan",
+      "typeVersion": 1,
+      "position": [
+        900,
+        300
+      ],
+      "credentials": {
+        "alipanApi": {
+          "id": "alipan-credentials-id",
+          "name": "阿里云盘认证"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "file_id",
+              "value": "={{ $json.file_id }}"
+            },
+            {
+              "name": "file_name",
+              "value": "={{ $json.name }}"
+            },
+            {
+              "name": "category",
+              "value": "={{ $json.classification.category }}"
+            },
+            {
+              "name": "size",
+              "value": "={{ $json.size }}"
+            },
+            {
+              "name": "classification_time",
+              "value": "={{ new Date().toISOString() }}"
+            },
+            {
+              "name": "reason",
+              "value": "={{ $json.classification.reason }}"
+            }
+          ]
+        }
+      },
+      "id": "format-index-data",
+      "name": "格式化索引数据",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://your-database-api.com/file-index",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_DATABASE_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "file_id",
+              "value": "={{ $json.file_id }}"
+            },
+            {
+              "name": "file_name",
+              "value": "={{ $json.file_name }}"
+            },
+            {
+              "name": "category",
+              "value": "={{ $json.category }}"
+            },
+            {
+              "name": "size",
+              "value": "={{ $json.size }}"
+            },
+            {
+              "name": "classification_time",
+              "value": "={{ $json.classification_time }}"
+            },
+            {
+              "name": "reason",
+              "value": "={{ $json.reason }}"
+            }
+          ]
+        }
+      },
+      "id": "update-index",
+      "name": "更新文件索引",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1340,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.category }}",
+              "operation": "equal",
+              "value2": "images"
+            }
+          ]
+        }
+      },
+      "id": "check-image-file",
+      "name": "检查是否为图片",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://your-ai-service.com/analyze-image",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "file_id",
+              "value": "={{ $json.file_id }}"
+            },
+            {
+              "name": "download_url",
+              "value": "={{ $json.download_url }}"
+            }
+          ]
+        }
+      },
+      "id": "analyze-image",
+      "name": "AI图片分析",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1340,
+        500
+      ]
+    }
+  ],
+  "connections": {
+    "文件上传触发器": {
+      "main": [
+        [
+          {
+            "node": "获取文件信息",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "获取文件信息": {
+      "main": [
+        [
+          {
+            "node": "智能文件分类",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "智能文件分类": {
+      "main": [
+        [
+          {
+            "node": "移动文件到分类目录",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "移动文件到分类目录": {
+      "main": [
+        [
+          {
+            "node": "格式化索引数据",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "检查是否为图片",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "格式化索引数据": {
+      "main": [
+        [
+          {
+            "node": "更新文件索引",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "检查是否为图片": {
+      "main": [
+        [
+          {
+            "node": "AI图片分析",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "1.0.0",
+  "meta": {
+    "description": "智能分析上传的文件类型和属性，自动分类到对应目录并更新索引",
+    "tags": ["classification", "alipan", "ai", "automation", "smart"]
+  }
+}

@@ -1,0 +1,87 @@
+# 源代码（只发布编译后的代码）
+src/
+*.ts
+!*.d.ts
+
+# 测试文件
+test/
+tests/
+__tests__/
+*.test.js
+*.test.ts
+*.spec.js
+*.spec.ts
+coverage/
+
+# 开发工具配置
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 构建工具配置
+tsconfig.json
+jest.config.js
+gulpfile.js
+webpack.config.js
+
+# 代码检查配置
+.eslintrc*
+.prettierrc*
+.editorconfig
+
+# Git 相关
+.git/
+.gitignore
+.gitattributes
+
+# CI/CD 配置
+.github/
+.gitlab-ci.yml
+.travis.yml
+.circleci/
+azure-pipelines.yml
+
+# 文档源文件
+docs/
+*.md
+!README.md
+
+# 示例和演示
+examples/
+demo/
+samples/
+
+# 日志文件
+*.log
+logs/
+
+# 临时文件
+*.tmp
+*.temp
+.cache/
+
+# 环境配置
+.env*
+config.local.json
+
+# 依赖锁文件
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# 备份文件
+*.bak
+*.backup
+
+# OS 文件
+.DS_Store
+Thumbs.db
+
+# 开发依赖
+node_modules/
+
+# 构建缓存
+.tsbuildinfo
+*.tsbuildinfo

@@ -1,0 +1,270 @@
+{
+  "name": "阿里云盘文件同步工作流",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "file-sync-webhook",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "文件变化触发器",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "file-sync-webhook-id"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.body.action }}",
+              "operation": "equal",
+              "value2": "upload"
+            }
+          ]
+        }
+      },
+      "id": "check-upload",
+      "name": "检查上传操作",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        460,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.body.action }}",
+              "operation": "equal",
+              "value2": "delete"
+            }
+          ]
+        }
+      },
+      "id": "check-delete",
+      "name": "检查删除操作",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        460,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "alipanApi",
+        "resource": "upload",
+        "operation": "singleFile",
+        "filePath": "={{ $json.body.file_path }}",
+        "parentFolderId": "={{ $json.body.target_folder_id }}",
+        "fileName": "={{ $json.body.file_name }}",
+        "checkNameMode": "auto_rename",
+        "enableProgress": true
+      },
+      "id": "upload-file",
+      "name": "上传文件",
+      "type": "n8n-nodes-alipan.alipan",
+      "typeVersion": 1,
+      "position": [
+        680,
+        200
+      ],
+      "credentials": {
+        "alipanApi": {
+          "id": "alipan-credentials-id",
+          "name": "阿里云盘认证"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "alipanApi",
+        "resource": "file",
+        "operation": "delete",
+        "fileId": "={{ $json.body.file_id }}"
+      },
+      "id": "delete-file",
+      "name": "删除文件",
+      "type": "n8n-nodes-alipan.alipan",
+      "typeVersion": 1,
+      "position": [
+        680,
+        400
+      ],
+      "credentials": {
+        "alipanApi": {
+          "id": "alipan-credentials-id",
+          "name": "阿里云盘认证"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "operation",
+              "value": "={{ $json.body.action }}"
+            },
+            {
+              "name": "file_name",
+              "value": "={{ $json.body.file_name || $json.name }}"
+            },
+            {
+              "name": "timestamp",
+              "value": "={{ new Date().toISOString() }}"
+            },
+            {
+              "name": "status",
+              "value": "success"
+            }
+          ]
+        }
+      },
+      "id": "format-log",
+      "name": "格式化日志",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://your-log-service.com/api/logs",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_LOG_SERVICE_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "operation",
+              "value": "={{ $json.operation }}"
+            },
+            {
+              "name": "file_name",
+              "value": "={{ $json.file_name }}"
+            },
+            {
+              "name": "timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "status",
+              "value": "={{ $json.status }}"
+            }
+          ]
+        }
+      },
+      "id": "log-operation",
+      "name": "记录操作日志",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1120,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "文件变化触发器": {
+      "main": [
+        [
+          {
+            "node": "检查上传操作",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "检查删除操作",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "检查上传操作": {
+      "main": [
+        [
+          {
+            "node": "上传文件",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "检查删除操作": {
+      "main": [
+        [
+          {
+            "node": "删除文件",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "上传文件": {
+      "main": [
+        [
+          {
+            "node": "格式化日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "删除文件": {
+      "main": [
+        [
+          {
+            "node": "格式化日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "格式化日志": {
+      "main": [
+        [
+          {
+            "node": "记录操作日志",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "1.0.0",
+  "meta": {
+    "description": "监听文件变化事件，自动同步到阿里云盘并记录操作日志",
+    "tags": ["sync", "alipan", "webhook", "automation"]
+  }
+}

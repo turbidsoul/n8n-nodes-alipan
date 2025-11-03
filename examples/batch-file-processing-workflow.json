@@ -1,0 +1,291 @@
+{
+  "name": "阿里云盘批量文件处理工作流",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "手动触发",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "alipanApi",
+        "resource": "file",
+        "operation": "list",
+        "parentFolderId": "target-folder-id",
+        "limit": 100,
+        "orderBy": "created_at",
+        "orderDirection": "DESC",
+        "type": "all"
+      },
+      "id": "get-file-list",
+      "name": "获取文件列表",
+      "type": "n8n-nodes-alipan.alipan",
+      "typeVersion": 1,
+      "position": [
+        460,
+        300
+      ],
+      "credentials": {
+        "alipanApi": {
+          "id": "alipan-credentials-id",
+          "name": "阿里云盘认证"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 过滤符合条件的文件\nconst items = $input.all();\nconst filteredFiles = [];\n\nfor (const item of items) {\n  if (item.json.items) {\n    for (const file of item.json.items) {\n      // 过滤条件：文件大小大于10MB且是图片文件\n      if (file.size > 10 * 1024 * 1024 && \n          file.name.match(/\\.(jpg|jpeg|png|gif|bmp)$/i)) {\n        filteredFiles.push({\n          json: {\n            file_id: file.file_id,\n            name: file.name,\n            size: file.size,\n            type: file.type,\n            created_at: file.created_at\n          }\n        });\n      }\n    }\n  }\n}\n\nreturn filteredFiles;"
+      },
+      "id": "filter-files",
+      "name": "过滤大图片文件",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.size }}",
+              "operation": "larger",
+              "value2": 50000000
+            }
+          ]
+        }
+      },
+      "id": "check-large-files",
+      "name": "检查超大文件",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        900,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.size }}",
+              "operation": "smallerEqual",
+              "value2": 50000000
+            }
+          ]
+        }
+      },
+      "id": "check-normal-files",
+      "name": "检查普通文件",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        900,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "alipanApi",
+        "resource": "file",
+        "operation": "move",
+        "fileId": "={{ $json.file_id }}",
+        "targetParentFolderId": "large-files-folder-id",
+        "checkNameMode": "auto_rename"
+      },
+      "id": "move-large-files",
+      "name": "移动超大文件",
+      "type": "n8n-nodes-alipan.alipan",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        200
+      ],
+      "credentials": {
+        "alipanApi": {
+          "id": "alipan-credentials-id",
+          "name": "阿里云盘认证"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "alipanApi",
+        "resource": "file",
+        "operation": "move",
+        "fileId": "={{ $json.file_id }}",
+        "targetParentFolderId": "processed-files-folder-id",
+        "checkNameMode": "auto_rename"
+      },
+      "id": "move-normal-files",
+      "name": "移动普通文件",
+      "type": "n8n-nodes-alipan.alipan",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        400
+      ],
+      "credentials": {
+        "alipanApi": {
+          "id": "alipan-credentials-id",
+          "name": "阿里云盘认证"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 生成处理报告\nconst items = $input.all();\nconst report = {\n  total_processed: items.length,\n  large_files: 0,\n  normal_files: 0,\n  processing_time: new Date().toISOString(),\n  files: []\n};\n\nfor (const item of items) {\n  const fileInfo = {\n    file_id: item.json.file_id,\n    name: item.json.name,\n    size: item.json.size,\n    category: item.json.size > 50000000 ? 'large' : 'normal'\n  };\n  \n  report.files.push(fileInfo);\n  \n  if (fileInfo.category === 'large') {\n    report.large_files++;\n  } else {\n    report.normal_files++;\n  }\n}\n\nreturn [{ json: report }];"
+      },
+      "id": "generate-report",
+      "name": "生成处理报告",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://your-webhook-url.com/batch-processing-report",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "report",
+              "value": "={{ JSON.stringify($json) }}"
+            }
+          ]
+        }
+      },
+      "id": "send-report",
+      "name": "发送处理报告",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1560,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "手动触发": {
+      "main": [
+        [
+          {
+            "node": "获取文件列表",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "获取文件列表": {
+      "main": [
+        [
+          {
+            "node": "过滤大图片文件",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "过滤大图片文件": {
+      "main": [
+        [
+          {
+            "node": "检查超大文件",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "检查普通文件",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "检查超大文件": {
+      "main": [
+        [
+          {
+            "node": "移动超大文件",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "检查普通文件": {
+      "main": [
+        [
+          {
+            "node": "移动普通文件",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "移动超大文件": {
+      "main": [
+        [
+          {
+            "node": "生成处理报告",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "移动普通文件": {
+      "main": [
+        [
+          {
+            "node": "生成处理报告",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "生成处理报告": {
+      "main": [
+        [
+          {
+            "node": "发送处理报告",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "1.0.0",
+  "meta": {
+    "description": "批量处理阿里云盘文件，根据文件大小自动分类移动并生成处理报告",
+    "tags": ["batch", "alipan", "file-processing", "automation"]
+  }
+}
